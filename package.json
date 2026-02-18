@@ -1,0 +1,10 @@
+
+{
+  "name": "kscd-media-picker",
+  "version": "1.0.0",
+  "description": "SAF media picker plugin",
+  "cordova": {
+    "id": "kscd-media-picker",
+    "platforms": ["android"]
+  }
+}

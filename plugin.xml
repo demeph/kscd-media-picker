@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin id="kscd-media-picker"
+        version="1.0.0"
+        xmlns="http://apache.org/cordova/ns/plugins/1.0">
+
+    <name>KscdMediaPicker</name>
+
+    <js-module src="www/kscdmediapicker.js" name="KscdMediaPicker">
+        <clobbers target="window.KscdMediaPicker"/>
+    </js-module>
+	
+	<platform name="android">
+		
+		<config-file target="res/xml/config.xml" parent="/*">
+			<feature name="KscdMediaPicker">
+				<param name="android-package"
+				       value="com.kafein.kscdmediapicker.KscdMediaPicker" />
+			</feature>
+		</config-file>
+		
+		<source-file src="src/android/KscdMediaPicker.java"
+		             target-dir="src/com/kafein/kscdmediapicker" />
+	
+	</platform>
+
+
+</plugin>
+
