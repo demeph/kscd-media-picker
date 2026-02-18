@@ -18,26 +18,28 @@ import java.io.FileOutputStream;
 public class KscdMediaPicker extends CordovaPlugin {
 
     private static final int FILE_REQUEST_CODE = 1001;
+
     private CallbackContext callbackContext;
     private String requestedType = "all";
+    private boolean callbackSent = false;
 
     @Override
     public boolean execute(String action, JSONArray args, CallbackContext callbackContext) {
 
         Log.d("KSCD", "execute() called with action: " + action);
+
         if ("open".equals(action)) {
 
             this.callbackContext = callbackContext;
+            this.callbackSent = false;
 
             if (args.length() > 0) {
                 requestedType = args.optString(0, "all");
             }
 
-            // Exécuter dans thread pool Cordova
             cordova.getThreadPool().execute(new Runnable() {
                 @Override
                 public void run() {
-                    Log.d("KSCD", "excute openPicker");
                     openPicker();
                 }
             });
@@ -51,11 +53,12 @@ public class KscdMediaPicker extends CordovaPlugin {
 
     private void openPicker() {
 
-        // Toujours lancer sur UI thread
         cordova.getActivity().runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                Log.d("KSCD", "inside openPicker");
+
+                Log.d("KSCD", "Launching picker");
+
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
 
@@ -72,9 +75,7 @@ public class KscdMediaPicker extends CordovaPlugin {
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
-                // 🔥 OBLIGATOIRE pour recevoir le callback
                 cordova.setActivityResultCallback(KscdMediaPicker.this);
-
                 cordova.startActivityForResult(KscdMediaPicker.this, intent, FILE_REQUEST_CODE);
             }
         });
@@ -83,57 +84,83 @@ public class KscdMediaPicker extends CordovaPlugin {
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
 
-        Log.d("KSCD", "onActivityResult CALLED");
+        Log.d("KSCD", "onActivityResult() called");
         Log.d("KSCD", "requestCode=" + requestCode);
         Log.d("KSCD", "resultCode=" + resultCode);
+
+        // Vérifie que c'est bien notre requête
         if (requestCode != FILE_REQUEST_CODE) {
+            Log.d("KSCD", "Ignoring unrelated requestCode");
             return;
         }
 
+        // Protection anti double callback
+        if (callbackSent) {
+            Log.d("KSCD", "Duplicate callback prevented");
+            return;
+        }
+
+        // Si data est null = utilisateur a annulé
         if (data == null) {
-            callbackContext.error("No data returned");
+            Log.d("KSCD", "No data returned (cancel)");
+            callbackSent = true;
+            callbackContext.error("User cancelled");
             return;
         }
 
-        if (resultCode == Activity.RESULT_OK) {
+        JSONArray resultArray = new JSONArray();
 
-            JSONArray resultArray = new JSONArray();
+        try {
 
-            try {
+            // Cas multi sélection
+            if (data.getClipData() != null) {
 
-                if (data.getClipData() != null) {
+                ClipData clipData = data.getClipData();
+                int count = clipData.getItemCount();
 
-                    ClipData clipData = data.getClipData();
+                Log.d("KSCD", "Multiple files selected: " + count);
 
-                    for (int i = 0; i < clipData.getItemCount(); i++) {
-                        Uri uri = clipData.getItemAt(i).getUri();
-                        String path = copyToCache(uri);
-                        resultArray.put(path);
-                    }
-
-                } else if (data.getData() != null) {
-
-                    Uri uri = data.getData();
+                for (int i = 0; i < count; i++) {
+                    Uri uri = clipData.getItemAt(i).getUri();
                     String path = copyToCache(uri);
                     resultArray.put(path);
                 }
 
-                Log.d("KSCD", "Sending SUCCESS to JS");
+            }
+            // Cas sélection unique
+            else if (data.getData() != null) {
 
-                callbackContext.success(resultArray);
+                Uri uri = data.getData();
+                Log.d("KSCD", "Single file selected");
 
-            } catch (Exception e) {
-                Log.e("KSCD", "ERROR sending result: " + e.toString());
-                callbackContext.error(e.toString());
+                String path = copyToCache(uri);
+                resultArray.put(path);
+            }
+            // Cas bizarre mais possible
+            else {
+                Log.d("KSCD", "No valid URI found");
+                callbackSent = true;
+                callbackContext.error("No file selected");
+                return;
             }
 
-        } else {
-            callbackContext.error("User cancelled");
+            Log.d("KSCD", "Sending SUCCESS to JS");
+            callbackSent = true;
+            callbackContext.success(resultArray);
+
+        } catch (Exception e) {
+
+            Log.e("KSCD", "Exception: " + e.toString());
+            callbackSent = true;
+            callbackContext.error(e.toString());
         }
     }
 
+
     private String copyToCache(Uri uri) throws Exception {
-        Log.d("KSCD", "copy to cache");
+
+        Log.d("KSCD", "Copying file to cache");
+
         InputStream inputStream = cordova.getActivity()
                 .getContentResolver()
                 .openInputStream(uri);
@@ -161,7 +188,7 @@ public class KscdMediaPicker extends CordovaPlugin {
     }
 
     private String getFileName(Uri uri) {
-        Log.d("KSCD", "filename");
+
         String result = "file_" + System.currentTimeMillis();
 
         if ("content".equals(uri.getScheme())) {
