@@ -9,6 +9,7 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.os.Build;
 import android.util.Log;
+import android.media.MediaMetadataRetriever;
 
 import org.apache.cordova.*;
 import org.json.JSONArray;
@@ -150,16 +151,39 @@ public class KscdMediaPicker extends CordovaPlugin {
                 .getContentResolver()
                 .getType(uri);
 
-        if (mime != null && mime.startsWith("video")) {
+        if (mime != null) {
+            if (mime.startsWith("video")) {
 
-            Log.d("KSCD", "Video detected - returning URI directly");
+                long duration = getVideoDuration(uri);
 
-            // Return URI instead of copying
-            return uri.toString();
+                if (duration < 0) {
+                    throw new Exception("Unable to read video duration");
+                }
+
+                long maxDuration = 120000; // 2 minutes
+
+                if (duration > maxDuration) {
+
+                    long seconds = duration / 1000;
+
+                    throw new Exception(
+                            "Video too long (" + seconds +
+                                    " seconds). Maximum allowed is 120 seconds."
+                    );
+                }
+
+                return uri.toString();
+            }
+
+            // 🔹 IMAGE
+            if (mime.startsWith("image")) {
+
+                return copyToCache(uri);
+            }
         }
 
-        // For images, copy to cache
-        return copyToCache(uri);
+        // Fallback
+        return uri.toString();
     }
 
     private String copyToCache(Uri uri) throws Exception {
@@ -235,5 +259,25 @@ public class KscdMediaPicker extends CordovaPlugin {
 
         result.setKeepCallback(false);
         callbackContext.sendPluginResult(result);
+    }
+
+    private long getVideoDuration(Uri uri) {
+
+        try {
+            MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+            retriever.setDataSource(cordova.getActivity(), uri);
+
+            String durationStr = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_DURATION);
+
+            retriever.release();
+
+            if (durationStr == null) return -1;
+
+            return Long.parseLong(durationStr);
+
+        } catch (Exception e) {
+            return -1;
+        }
     }
 }
