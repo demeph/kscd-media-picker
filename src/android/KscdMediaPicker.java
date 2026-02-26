@@ -127,13 +127,13 @@ public class KscdMediaPicker extends CordovaPlugin {
 
                 for (int i = 0; i < count; i++) {
                     Uri uri = clipData.getItemAt(i).getUri();
-                    results.put(copyToCache(uri));
+                    results.put(processUri(uri));
                 }
 
             } else if (data.getData() != null) {
 
                 Uri uri = data.getData();
-                results.put(copyToCache(uri));
+                results.put(processUri(uri));
             }
 
             sendSuccess(results);
@@ -142,6 +142,24 @@ public class KscdMediaPicker extends CordovaPlugin {
 
             sendError(e.toString());
         }
+    }
+
+    private String processUri(Uri uri) throws Exception {
+
+        String mime = cordova.getActivity()
+                .getContentResolver()
+                .getType(uri);
+
+        if (mime != null && mime.startsWith("video")) {
+
+            Log.d("KSCD", "Video detected - returning URI directly");
+
+            // Return URI instead of copying
+            return uri.toString();
+        }
+
+        // For images, copy to cache
+        return copyToCache(uri);
     }
 
     private String copyToCache(Uri uri) throws Exception {
